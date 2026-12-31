@@ -100,17 +100,23 @@
     }
     .stat-row span { color: #9fb3c8; }
     .stat-row b { color: #ffffff; font-variant-numeric: tabular-nums; }
-    .hud-right {
+   .hud-right {
       position: absolute;
       right: 14px;
       top: 14px;
+      bottom: 14px;
       width: 245px;
       display: flex;
       flex-direction: column;
       gap: 10px;
       pointer-events: none;
     }
-    .card {
+    .hud-right .card:last-child {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+    } .card {
       background: rgba(11, 18, 32, 0.84);
       border: 1px solid rgba(88, 166, 255, 0.25);
       border-radius: 10px;
@@ -135,11 +141,12 @@
     .log-box {
       font-size: 11px;
       color: #cbd5e1;
-      max-height: 90px;
-      overflow: hidden;
+      flex: 1;
+      overflow-y: auto;
       display: flex;
       flex-direction: column;
-      gap: 3px;
+      gap: 4px;
+      pointer-events: auto;
     }
     .log-win { color: #3fb950; font-weight: 600; }
     .log-crash { color: #f85149; }
@@ -172,6 +179,7 @@
       <button id="sp1" onclick="setSpeed(1)">1x</button>
       <button id="sp5" class="active" onclick="setSpeed(5)">5x</button>
       <button id="sp10" onclick="setSpeed(10)">10x</button>
+      <button onclick="nextAttemptNow()">Next Attempt</button>
       <button onclick="resetAI()">Reset AI</button>
     </div>
   </div>
@@ -564,14 +572,73 @@
         ctx.fill();
       }
 
-      // Distant Atlantic Ocean strip
-      const seaY = groundY - 36;
-      const seaGrad = ctx.createLinearGradient(0, seaY, 0, groundY);
-      seaGrad.addColorStop(0, '#2c77b8');
-      seaGrad.addColorStop(1, '#4ea0db');
-      ctx.fillStyle = seaGrad;
-      ctx.fillRect(0, seaY, W, 36);
+     // Distant 3D Horizon Hills (no sea)
+      ctx.fillStyle = '#4f6d4a';
+      ctx.beginPath();
+      ctx.moveTo(0, groundY);
+      for (let x = 0; x <= W; x += 60) {
+        const h = Math.sin(x * 0.008) * 14 + Math.cos(x * 0.02) * 6 + 18;
+        ctx.lineTo(x, groundY - h);
+      }
+      ctx.lineTo(W, groundY);
+      ctx.closePath();
+      ctx.fill();
 
+      // 3D Perspective Solid Terrain
+      const gGrad = ctx.createLinearGradient(0, groundY, 0, H);
+      gGrad.addColorStop(0, '#6a7d56');
+      gGrad.addColorStop(0.35, '#4f623e');
+      gGrad.addColorStop(1, '#2f3d24');
+      ctx.fillStyle = gGrad;
+      ctx.fillRect(0, groundY, W, H - groundY);
+
+      // Subtle 3D perspective field lines
+      ctx.strokeStyle = 'rgba(255,255,255,0.06)';
+      ctx.lineWidth = 1;
+      for (let i = -8; i <= 8; i++) {
+        ctx.beginPath();
+        ctx.moveTo(padX + i * 28, groundY);
+        ctx.lineTo(padX + i * 115, H);
+        ctx.stroke();
+      }
+
+      // Gravel / Dirt Perimeter Apron (3D depth)
+      ctx.fillStyle = '#7b7467';
+      ctx.beginPath();
+      ctx.ellipse(padX, groundY + 18, 145, 30, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // 3D Raised Concrete Pad Base (side wall)
+      ctx.fillStyle = '#6b7280';
+      ctx.beginPath();
+      ctx.ellipse(padX, groundY + 20, 96, 19, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Concrete LZ-1 Top Surface
+      const padGrad = ctx.createLinearGradient(padX - 90, groundY, padX + 90, groundY + 24);
+      padGrad.addColorStop(0, '#cbd5e1');
+      padGrad.addColorStop(0.5, '#e2e8f0');
+      padGrad.addColorStop(1, '#94a3b8');
+      ctx.fillStyle = padGrad;
+      ctx.beginPath();
+      ctx.ellipse(padX, groundY + 13, 94, 17, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#475569';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      // Painted Target Ring & X on LZ-1
+      ctx.strokeStyle = '#f8fafc';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.ellipse(padX, groundY + 13, 52, 9.5, 0, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(padX - 28, groundY + 8); ctx.lineTo(padX + 28, groundY + 18);
+      ctx.moveTo(padX + 28, groundY + 8); ctx.lineTo(padX - 28, groundY + 18);
+      ctx.stroke();
       // Coastal Ground (3D perspective gradient)
       const gGrad = ctx.createLinearGradient(0, groundY, 0, H);
       gGrad.addColorStop(0, '#5a7247');
