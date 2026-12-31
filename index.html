@@ -1,0 +1,878 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SpaceX Falcon 9 Autonomous Landing — Neuroevolution AI</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: #0d1117;
+      color: #f0f6fc;
+      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+      overflow: hidden;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+    .topbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 8px 16px;
+      background: #0b1220;
+      border-bottom: 1px solid #1f2d45;
+      z-index: 20;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 700;
+      font-size: 14px;
+      letter-spacing: 0.6px;
+      color: #e6f1ff;
+    }
+    .dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: #3fb950;
+      box-shadow: 0 0 8px #3fb950;
+    }
+    .controls { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+    button {
+      background: #162235;
+      color: #d8e6f8;
+      border: 1px solid #2b3f5e;
+      padding: 5px 11px;
+      border-radius: 6px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: 0.15s;
+    }
+    button:hover { background: #1f314d; }
+    button.active {
+      background: #1f6feb;
+      border-color: #58a6ff;
+      color: #fff;
+    }
+    .workspace {
+      position: relative;
+      flex: 1;
+      display: flex;
+      overflow: hidden;
+    }
+    canvas#sim {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+    .hud-left {
+      position: absolute;
+      left: 14px;
+      top: 14px;
+      width: 235px;
+      background: rgba(11, 18, 32, 0.84);
+      border: 1px solid rgba(88, 166, 255, 0.25);
+      border-radius: 10px;
+      padding: 12px;
+      backdrop-filter: blur(6px);
+      font-size: 12px;
+      line-height: 1.5;
+      pointer-events: none;
+    }
+    .hud-left h3 {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      color: #58a6ff;
+      margin-bottom: 6px;
+    }
+    .stat-row {
+      display: flex;
+      justify-content: space-between;
+      border-bottom: 1px solid rgba(255,255,255,0.06);
+      padding: 2px 0;
+    }
+    .stat-row span { color: #9fb3c8; }
+    .stat-row b { color: #ffffff; font-variant-numeric: tabular-nums; }
+    .hud-right {
+      position: absolute;
+      right: 14px;
+      top: 14px;
+      bottom: 14px;
+      width: 245px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      pointer-events: none;
+    }
+    .hud-right .card:last-child {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+    }
+    .card {
+      background: rgba(11, 18, 32, 0.84);
+      border: 1px solid rgba(88, 166, 255, 0.25);
+      border-radius: 10px;
+      padding: 10px;
+      backdrop-filter: blur(6px);
+    }
+    .card h4 {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.8px;
+      color: #58a6ff;
+      margin-bottom: 6px;
+    }
+    canvas#nnCanvas, canvas#fitCanvas {
+      width: 100%;
+      height: 120px;
+      display: block;
+      background: rgba(5, 10, 18, 0.6);
+      border-radius: 6px;
+    }
+    canvas#fitCanvas { height: 85px; }
+    .log-box {
+      font-size: 11px;
+      color: #cbd5e1;
+      flex: 1;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      pointer-events: auto;
+    }
+    .log-win { color: #3fb950; font-weight: 600; }
+    .log-crash { color: #f85149; }
+    .banner {
+      position: absolute;
+      top: 18px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(11, 18, 32, 0.88);
+      border: 1px solid #3fb950;
+      color: #3fb950;
+      padding: 6px 16px;
+      border-radius: 20px;
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: 0.5px;
+      display: none;
+      z-index: 15;
+    }
+  </style>
+</head>
+<body>
+  <div class="topbar">
+    <div class="brand">
+      <div class="dot"></div>
+      <span>FALCON 9 • AUTONOMOUS LZ-1 LANDING AI (7→8→3 ES)</span>
+    </div>
+    <div class="controls">
+      <span style="font-size:11px;color:#8b949e;">Speed:</span>
+      <button id="sp1" onclick="setSpeed(1)">1x</button>
+      <button id="sp5" class="active" onclick="setSpeed(5)">5x</button>
+      <button id="sp10" onclick="setSpeed(10)">10x</button>
+      <button onclick="nextAttemptNow()">Next Attempt</button>
+      <button onclick="resetAI()">Reset AI</button>
+    </div>
+  </div>
+
+  <div class="workspace">
+    <canvas id="sim"></canvas>
+    <div class="banner" id="banner">TOUCHDOWN! FALCON 9 LANDED</div>
+
+    <div class="hud-left">
+      <h3>Telemetry</h3>
+      <div class="stat-row"><span>Attempt</span><b id="uiAttempt">1</b></div>
+      <div class="stat-row"><span>Landings</span><b id="uiLandings" style="color:#3fb950">0</b></div>
+      <div class="stat-row"><span>Altitude</span><b id="uiAlt">0 m</b></div>
+      <div class="stat-row"><span>Vertical Speed</span><b id="uiVy">0.0 m/s</b></div>
+      <div class="stat-row"><span>Horizontal</span><b id="uiVx">0.0 m/s</b></div>
+      <div class="stat-row"><span>Tilt Angle</span><b id="uiAng">0.0°</b></div>
+      <div class="stat-row"><span>Fuel</span><b id="uiFuel">100%</b></div>
+      <div class="stat-row"><span>Best Fitness</span><b id="uiBest">-</b></div>
+      <div class="stat-row"><span>Learn Rate</span><b id="uiLR">0.22</b></div>
+    </div>
+
+    <div class="hud-right">
+      <div class="card">
+        <h4>Live Neural Network (7→8→3)</h4>
+        <canvas id="nnCanvas" width="225" height="120"></canvas>
+      </div>
+      <div class="card">
+        <h4>Fitness Evolution</h4>
+        <canvas id="fitCanvas" width="225" height="85"></canvas>
+      </div>
+      <div class="card">
+        <h4>Learning Log</h4>
+        <div class="log-box" id="logBox"></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const canvas = document.getElementById('sim');
+    const ctx = canvas.getContext('2d');
+    const nnCanvas = document.getElementById('nnCanvas');
+    const nnCtx = nnCanvas.getContext('2d');
+    const fitCanvas = document.getElementById('fitCanvas');
+    const fitCtx = fitCanvas.getContext('2d');
+
+    let W, H, groundY, padX;
+    function resize() {
+      W = canvas.width = canvas.parentElement.clientWidth;
+      H = canvas.height = canvas.parentElement.clientHeight;
+      groundY = H * 0.80;
+      padX = W * 0.5;
+    }
+    window.addEventListener('resize', resize);
+    resize();
+
+    // ===== NEURAL NETWORK (7 -> 8 -> 3) =====
+    const IN_SIZE = 7, HID_SIZE = 8, OUT_SIZE = 3;
+
+    function randn() {
+      let u = 0, v = 0;
+      while (u === 0) u = Math.random();
+      while (v === 0) v = Math.random();
+      return Math.sqrt(-2.0 * Math.log(u)) * Math.cos(2.0 * Math.PI * v);
+    }
+
+    function createRandomBrain() {
+      const randMat = (r, c) => Array.from({ length: r }, () =>
+        Array.from({ length: c }, () => (Math.random() * 2 - 1) * 0.8)
+      );
+      return {
+        wIH: randMat(HID_SIZE, IN_SIZE),
+        bH: Array.from({ length: HID_SIZE }, () => (Math.random() * 2 - 1) * 0.3),
+        wHO: randMat(OUT_SIZE, HID_SIZE),
+        bO: Array.from({ length: OUT_SIZE }, () => (Math.random() * 2 - 1) * 0.3)
+      };
+    }
+
+    function cloneBrain(b) {
+      return JSON.parse(JSON.stringify(b));
+    }
+
+    let lastInputs = new Array(IN_SIZE).fill(0);
+    let lastHidden = new Array(HID_SIZE).fill(0);
+    let lastOutputs = new Array(OUT_SIZE).fill(0);
+
+    function forward(brain, inputs) {
+      lastInputs = inputs;
+      const hidden = brain.bH.map((b, i) => {
+        let sum = b;
+        for (let j = 0; j < IN_SIZE; j++) sum += brain.wIH[i][j] * inputs[j];
+        return Math.tanh(sum);
+      });
+      lastHidden = hidden;
+      const out = brain.bO.map((b, i) => {
+        let sum = b;
+        for (let j = 0; j < HID_SIZE; j++) sum += brain.wHO[i][j] * hidden[j];
+        return Math.tanh(sum);
+      });
+      lastOutputs = out;
+      return out;
+    }
+
+    // ===== ES + MOMENTUM LEARNING STATE =====
+    let bestFitness = -Infinity;
+    let bestBrain = null;
+    let lastDelta = null;
+    let currentDelta = null;
+    let stagnationCount = 0;
+    let learningRate = 0.22;
+    let fitnessHistory = [];
+    let attempt = 1;
+    let landings = 0;
+    let simSpeed = 5;
+
+    function generateNextBrain(parent, rate, momentumDelta) {
+      const child = cloneBrain(parent);
+      const delta = { wIH: [], bH: [], wHO: [], bO: [] };
+
+      const stepMat = (mat, momMat, key) => mat.map((row, i) => {
+        delta[key][i] = [];
+        return row.map((w, j) => {
+          const mom = momMat ? momMat[i][j] * 0.35 : 0;
+          const d = mom + randn() * rate;
+          delta[key][i][j] = d;
+          return w + d;
+        });
+      });
+
+      const stepVec = (vec, momVec, key) => vec.map((b, i) => {
+        const mom = momVec ? momVec[i] * 0.35 : 0;
+        const d = mom + randn() * rate;
+        delta[key][i] = d;
+        return b + d;
+      });
+
+      child.wIH = stepMat(child.wIH, momentumDelta?.wIH, 'wIH');
+      child.bH  = stepVec(child.bH,  momentumDelta?.bH,  'bH');
+      child.wHO = stepMat(child.wHO, momentumDelta?.wHO, 'wHO');
+      child.bO  = stepVec(child.bO,  momentumDelta?.bO,  'bO');
+
+      return { brain: child, delta };
+    }
+
+    // ===== ROCKET STATE =====
+    let rocket = null;
+    let pauseTimer = 0;
+    let screenShake = 0;
+    let explosions = [];
+    let shockwaves = [];
+    let clouds = Array.from({ length: 6 }, (_, i) => ({
+      x: (i / 6) * 1400,
+      y: 60 + Math.random() * 140,
+      s: 0.7 + Math.random() * 0.9,
+      v: 0.15 + Math.random() * 0.2
+    }));
+
+    function spawnRocket(brain) {
+      const startOffset = (Math.random() * 2 - 1) * Math.min(180, W * 0.16);
+      rocket = {
+        x: padX + startOffset,
+        y: Math.max(95, H * 0.16),
+        vx: -startOffset * 0.08 + (Math.random() * 2 - 1) * 10,
+        vy: 28,
+        angle: (Math.random() * 2 - 1) * 0.14,
+        angVel: 0,
+        fuel: 100,
+        thrust: 0,
+        gimbal: 0,
+        rcs: 0,
+        legs: 0,
+        alive: true,
+        landed: false,
+        crashed: false,
+        flightScore: 0,
+        brain: brain || createRandomBrain()
+      };
+      document.getElementById('banner').style.display = 'none';
+    }
+
+    function addLog(text, type) {
+      const box = document.getElementById('logBox');
+      const div = document.createElement('div');
+      div.className = type === 'win' ? 'log-win' : (type === 'crash' ? 'log-crash' : '');
+      div.textContent = text;
+      box.prepend(div);
+      while (box.children.length > 40) box.removeChild(box.lastChild);
+    }
+
+    // ===== REALISTIC GROUND EXPLOSION =====
+    function spawnExplosion(x) {
+      screenShake = 14;
+      shockwaves.push({ x, y: groundY - 4, r: 8, maxR: 150, alpha: 0.9 });
+      for (let i = 0; i < 65; i++) {
+        const isSmoke = i > 35;
+        const angle = -Math.PI * Math.random();
+        const speed = isSmoke ? 15 + Math.random() * 75 : 40 + Math.random() * 190;
+        explosions.push({
+          x: x + (Math.random() * 2 - 1) * 14,
+          y: groundY - 6,
+          vx: Math.cos(angle) * speed,
+          vy: Math.sin(angle) * speed - (isSmoke ? 25 : 40),
+          size: isSmoke ? 12 + Math.random() * 20 : 5 + Math.random() * 12,
+          life: 1,
+          decay: isSmoke ? 0.008 + Math.random() * 0.01 : 0.02 + Math.random() * 0.025,
+          type: isSmoke ? 'smoke' : (i % 3 === 0 ? 'spark' : 'fire')
+        });
+      }
+    }
+
+    // ===== CONTINUOUS IN-FLIGHT SHAPED REWARD =====
+    function accumulateFlightReward(r) {
+      const dx = Math.abs(r.x - padX);
+      const dy = Math.max(0, groundY - r.y);
+      const angleErr = Math.abs(r.angle);
+
+      const alignScore = Math.max(0, 1 - dx / 300);
+      const uprightScore = Math.max(0, 1 - angleErr / 0.7);
+      const targetVy = dy < 130 ? 18 : 55;
+      const speedPenalty = Math.max(0, Math.abs(r.vy) - targetVy) * 0.04;
+
+      r.flightScore += (alignScore * 1.1 + uprightScore * 1.4 - speedPenalty);
+    }
+
+    function calculateFinalFitness(r) {
+      const dx = Math.abs(r.x - padX);
+      const angleErr = Math.abs(r.angle);
+      const vSpeed = Math.abs(r.vy);
+      const hSpeed = Math.abs(r.vx);
+
+      let score = r.flightScore * 0.15;
+      score += Math.max(0, 1200 - dx * 2.8);
+      score -= angleErr * 700;
+      score -= vSpeed * 11;
+      score -= hSpeed * 8;
+
+      if (dx < 38 && angleErr < 0.18 && vSpeed < 38) score += 1100;
+      if (r.landed) score += 4500 + r.fuel * 10;
+      return score;
+    }
+
+    function completeAttemptAndLearn() {
+      const r = rocket;
+      const fitness = calculateFinalFitness(r);
+      fitnessHistory.push(fitness);
+      if (fitnessHistory.length > 80) fitnessHistory.shift();
+
+      if (fitness > bestFitness) {
+        bestFitness = fitness;
+        bestBrain = cloneBrain(r.brain);
+        lastDelta = currentDelta;
+        stagnationCount = 0;
+        learningRate = Math.max(0.045, learningRate * 0.93);
+      } else {
+        stagnationCount++;
+        lastDelta = null;
+        if (stagnationCount > 10) learningRate = Math.min(0.32, learningRate * 1.16);
+        if (stagnationCount > 26) { learningRate = 0.36; stagnationCount = 0; }
+      }
+
+      if (r.landed) {
+        landings++;
+        addLog(`#${attempt} LANDED! dx:${Math.abs(r.x - padX).toFixed(0)}m vy:${Math.abs(r.vy).toFixed(1)}`, 'win');
+      } else {
+        const why = Math.abs(r.angle) > 0.28 ? 'TILT' : (Math.abs(r.vy) > 48 ? 'FAST' : 'OFFSET');
+        addLog(`#${attempt} CRASH (${why}) • fit ${fitness.toFixed(0)}`, 'crash');
+      }
+
+      attempt++;
+      const next = bestBrain
+        ? generateNextBrain(bestBrain, learningRate, lastDelta)
+        : { brain: createRandomBrain(), delta: null };
+      currentDelta = next.delta;
+      spawnRocket(next.brain);
+    }
+
+    // ===== PHYSICS STEP =====
+    const GRAVITY = 26;
+    const MAX_THRUST = 62;
+    const ROCKET_HALF_H = 34;
+
+    function stepRocket(r, dt) {
+      if (!r.alive) return;
+
+      const alt = Math.max(0, groundY - ROCKET_HALF_H - r.y);
+      const dx = r.x - padX;
+
+      const inputs = [
+        Math.max(-1, Math.min(1, dx / 250)),
+        Math.max(-1, Math.min(1, alt / 400)),
+        Math.max(-1, Math.min(1, r.vx / 100)),
+        Math.max(-1, Math.min(1, r.vy / 120)),
+        Math.max(-1, Math.min(1, r.angle / 0.8)),
+        Math.max(-1, Math.min(1, r.angVel / 2.0)),
+        r.fuel / 100
+      ];
+
+      const [outThrust, outGimbal, outRcs] = forward(r.brain, inputs);
+
+      r.thrust = r.fuel > 0 ? Math.max(0, (outThrust + 1) * 0.5) : 0;
+      r.gimbal = outGimbal * 0.22;
+      r.rcs = outRcs;
+
+      if (r.fuel > 0) {
+        const thrustAcc = r.thrust * MAX_THRUST;
+        const thrustAngle = r.angle + r.gimbal;
+        r.vx += Math.sin(thrustAngle) * thrustAcc * dt;
+        r.vy -= Math.cos(thrustAngle) * thrustAcc * dt;
+        r.angVel -= r.gimbal * r.thrust * 2.2 * dt;
+        r.fuel = Math.max(0, r.fuel - r.thrust * 10 * dt);
+      }
+
+      // Cold-gas RCS attitude stabilization
+      r.angVel += r.rcs * 1.6 * dt;
+      r.angVel *= 0.96;
+
+      // Gravity & motion
+      r.vy += GRAVITY * dt;
+      r.x += r.vx * dt;
+      r.y += r.vy * dt;
+      r.angle += r.angVel * dt;
+
+      // Keep rocket horizontally inside world so it always lands/crashes on ground
+      if (r.x < 40) { r.x = 40; r.vx = Math.abs(r.vx) * 0.3; }
+      if (r.x > W - 40) { r.x = W - 40; r.vx = -Math.abs(r.vx) * 0.3; }
+
+      // Deploy legs below 120m
+      if (alt < 120) r.legs = Math.min(1, r.legs + dt * 2.8);
+
+      accumulateFlightReward(r);
+
+      // Ground contact
+      if (r.y >= groundY - ROCKET_HALF_H) {
+        r.y = groundY - ROCKET_HALF_H;
+        r.alive = false;
+        const safeAngle = Math.abs(r.angle) < 0.24;
+        const safeSpeed = Math.abs(r.vy) < 48 && Math.abs(r.vx) < 34;
+        const onPad = Math.abs(r.x - padX) < 62;
+
+        if (safeAngle && safeSpeed && onPad) {
+          r.landed = true;
+          r.angle = 0;
+          r.vx = 0;
+          r.vy = 0;
+          r.thrust = 0;
+          pauseTimer = 75;
+          document.getElementById('banner').style.display = 'block';
+        } else {
+          r.crashed = true;
+          r.thrust = 0;
+          spawnExplosion(r.x);
+          pauseTimer = 55;
+        }
+      }
+    }
+
+    // ===== DRAWING =====
+    function drawScene() {
+      ctx.save();
+      if (screenShake > 0.2) {
+        ctx.translate((Math.random() - 0.5) * screenShake, (Math.random() - 0.5) * screenShake);
+        screenShake *= 0.88;
+      }
+
+      // Daytime Sky
+      const sky = ctx.createLinearGradient(0, 0, 0, groundY);
+      sky.addColorStop(0, '#1e5799');
+      sky.addColorStop(0.55, '#5ca3e6');
+      sky.addColorStop(1, '#cbe6ff');
+      ctx.fillStyle = sky;
+      ctx.fillRect(0, 0, W, groundY);
+
+      // Sun
+      const sunX = W * 0.82, sunY = H * 0.16;
+      const sunGrad = ctx.createRadialGradient(sunX, sunY, 8, sunX, sunY, 110);
+      sunGrad.addColorStop(0, 'rgba(255,250,220,1)');
+      sunGrad.addColorStop(0.3, 'rgba(255,235,170,0.45)');
+      sunGrad.addColorStop(1, 'rgba(255,235,170,0)');
+      ctx.fillStyle = sunGrad;
+      ctx.beginPath(); ctx.arc(sunX, sunY, 110, 0, Math.PI * 2); ctx.fill();
+
+      // Clouds
+      ctx.fillStyle = 'rgba(255,255,255,0.78)';
+      for (const c of clouds) {
+        c.x += c.v;
+        if (c.x > W + 160) c.x = -160;
+        ctx.beginPath();
+        ctx.arc(c.x, c.y, 26 * c.s, 0, Math.PI * 2);
+        ctx.arc(c.x + 28 * c.s, c.y - 8 * c.s, 30 * c.s, 0, Math.PI * 2);
+        ctx.arc(c.x + 60 * c.s, c.y, 24 * c.s, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Distant 3D Horizon Hills (no sea)
+      ctx.fillStyle = '#4f6d4a';
+      ctx.beginPath();
+      ctx.moveTo(0, groundY);
+      for (let x = 0; x <= W; x += 60) {
+        const h = Math.sin(x * 0.008) * 14 + Math.cos(x * 0.02) * 6 + 18;
+        ctx.lineTo(x, groundY - h);
+      }
+      ctx.lineTo(W, groundY);
+      ctx.closePath();
+      ctx.fill();
+
+      // 3D Perspective Solid Terrain
+      const gGrad = ctx.createLinearGradient(0, groundY, 0, H);
+      gGrad.addColorStop(0, '#6a7d56');
+      gGrad.addColorStop(0.35, '#4f623e');
+      gGrad.addColorStop(1, '#2f3d24');
+      ctx.fillStyle = gGrad;
+      ctx.fillRect(0, groundY, W, H - groundY);
+
+      // Subtle 3D perspective field lines
+      ctx.strokeStyle = 'rgba(255,255,255,0.06)';
+      ctx.lineWidth = 1;
+      for (let i = -8; i <= 8; i++) {
+        ctx.beginPath();
+        ctx.moveTo(padX + i * 28, groundY);
+        ctx.lineTo(padX + i * 115, H);
+        ctx.stroke();
+      }
+
+      // Gravel / Dirt Perimeter Apron (3D depth)
+      ctx.fillStyle = '#7b7467';
+      ctx.beginPath();
+      ctx.ellipse(padX, groundY + 18, 145, 30, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // 3D Raised Concrete Pad Base (side wall)
+      ctx.fillStyle = '#6b7280';
+      ctx.beginPath();
+      ctx.ellipse(padX, groundY + 20, 96, 19, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Concrete LZ-1 Top Surface
+      const padGrad = ctx.createLinearGradient(padX - 90, groundY, padX + 90, groundY + 24);
+      padGrad.addColorStop(0, '#cbd5e1');
+      padGrad.addColorStop(0.5, '#e2e8f0');
+      padGrad.addColorStop(1, '#94a3b8');
+      ctx.fillStyle = padGrad;
+      ctx.beginPath();
+      ctx.ellipse(padX, groundY + 13, 94, 17, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#475569';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      // Painted Target Ring & X on LZ-1
+      ctx.strokeStyle = '#f8fafc';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.ellipse(padX, groundY + 13, 52, 9.5, 0, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(padX - 28, groundY + 8); ctx.lineTo(padX + 28, groundY + 18);
+      ctx.moveTo(padX + 28, groundY + 8); ctx.lineTo(padX - 28, groundY + 18);
+      ctx.stroke();
+
+      // Dynamic Ground Shadow under rocket
+      if (rocket && !rocket.crashed) {
+        const altRatio = Math.max(0.15, 1 - (groundY - rocket.y) / 600);
+        ctx.fillStyle = `rgba(0,0,0,${0.38 * altRatio})`;
+        ctx.beginPath();
+        ctx.ellipse(rocket.x, groundY + 10, 26 * altRatio, 6 * altRatio, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Draw Rocket
+      if (rocket && !rocket.crashed) {
+        drawFalcon9(rocket);
+      }
+
+      // Shockwaves
+      for (let i = shockwaves.length - 1; i >= 0; i--) {
+        const sw = shockwaves[i];
+        sw.r += 5.5;
+        sw.alpha -= 0.032;
+        if (sw.alpha <= 0) { shockwaves.splice(i, 1); continue; }
+        ctx.strokeStyle = `rgba(255, 220, 160, ${sw.alpha})`;
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.ellipse(sw.x, sw.y, sw.r, sw.r * 0.25, 0, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      // Explosion Particles (Fire, Smoke, Sparks)
+      for (let i = explosions.length - 1; i >= 0; i--) {
+        const p = explosions[i];
+        p.x += p.vx * 0.04;
+        p.y += p.vy * 0.04;
+        if (p.type === 'smoke') {
+          p.vy -= 0.5;
+          p.size += 0.35;
+        } else {
+          p.vy += 2.2;
+        }
+        p.life -= p.decay;
+        if (p.life <= 0) { explosions.splice(i, 1); continue; }
+
+        if (p.type === 'fire') {
+          ctx.fillStyle = `rgba(255, ${Math.floor(140 * p.life)}, 20, ${p.life})`;
+        } else if (p.type === 'spark') {
+          ctx.fillStyle = `rgba(255, 240, 140, ${p.life})`;
+        } else {
+          ctx.fillStyle = `rgba(55, 55, 60, ${p.life * 0.65})`;
+        }
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      ctx.restore();
+    }
+
+    function drawFalcon9(r) {
+      ctx.save();
+      ctx.translate(r.x, r.y);
+      ctx.rotate(r.angle);
+
+      // Clean attached Merlin engine plume (only when thrusting)
+      if (r.thrust > 0.05 && r.fuel > 0) {
+        const flameH = 22 + r.thrust * 42 + Math.random() * 6;
+        ctx.save();
+        ctx.translate(0, 32);
+        ctx.rotate(r.gimbal * 1.4);
+        const fGrad = ctx.createLinearGradient(0, 0, 0, flameH);
+        fGrad.addColorStop(0, '#fff7cc');
+        fGrad.addColorStop(0.35, '#ffaa00');
+        fGrad.addColorStop(1, 'rgba(255,60,0,0)');
+        ctx.fillStyle = fGrad;
+        ctx.beginPath();
+        ctx.moveTo(-6, 0);
+        ctx.lineTo(0, flameH);
+        ctx.lineTo(6, 0);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
+
+      // Cold-gas RCS puffs
+      if (Math.abs(r.rcs) > 0.35) {
+        ctx.fillStyle = 'rgba(235, 245, 255, 0.7)';
+        const dir = r.rcs > 0 ? -1 : 1;
+        ctx.beginPath();
+        ctx.moveTo(dir * 8, -24);
+        ctx.lineTo(dir * 22, -28);
+        ctx.lineTo(dir * 22, -20);
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      // Booster Body (3D cylindrical gradient)
+      const bodyGrad = ctx.createLinearGradient(-8, 0, 8, 0);
+      bodyGrad.addColorStop(0, '#cbd5e1');
+      bodyGrad.addColorStop(0.4, '#ffffff');
+      bodyGrad.addColorStop(1, '#94a3b8');
+      ctx.fillStyle = bodyGrad;
+      ctx.fillRect(-7, -30, 14, 62);
+
+      // Black Interstage
+      ctx.fillStyle = '#111827';
+      ctx.fillRect(-7, -32, 14, 12);
+
+      // Grid Fins
+      ctx.fillStyle = '#334155';
+      ctx.fillRect(-11, -24, 4, 6);
+      ctx.fillRect(7, -24, 4, 6);
+
+      // Landing Legs
+      const legAng = r.legs * 1.15;
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(-7, 28);
+      ctx.lineTo(-7 - Math.sin(legAng) * 18, 28 + Math.cos(legAng) * 12);
+      ctx.moveTo(7, 28);
+      ctx.lineTo(7 + Math.sin(legAng) * 18, 28 + Math.cos(legAng) * 12);
+      ctx.stroke();
+
+      ctx.restore();
+    }
+
+    function drawNN() {
+      nnCtx.clearRect(0, 0, 225, 120);
+      const layers = [lastInputs, lastHidden, lastOutputs];
+      const xs = [26, 112, 198];
+      const getY = (len, idx) => (120 / (len + 1)) * (idx + 1);
+
+      for (let l = 0; l < 2; l++) {
+        for (let i = 0; i < layers[l].length; i++) {
+          for (let j = 0; j < layers[l + 1].length; j++) {
+            const val = layers[l][i];
+            nnCtx.strokeStyle = val >= 0
+              ? `rgba(88,166,255,${Math.min(0.8, Math.abs(val) * 0.55)})`
+              : `rgba(248,81,73,${Math.min(0.8, Math.abs(val) * 0.55)})`;
+            nnCtx.lineWidth = 0.8;
+            nnCtx.beginPath();
+            nnCtx.moveTo(xs[l], getY(layers[l].length, i));
+            nnCtx.lineTo(xs[l + 1], getY(layers[l + 1].length, j));
+            nnCtx.stroke();
+          }
+        }
+      }
+
+      for (let l = 0; l < 3; l++) {
+        for (let i = 0; i < layers[l].length; i++) {
+          const val = layers[l][i];
+          nnCtx.fillStyle = val >= 0 ? '#58a6ff' : '#f85149';
+          nnCtx.beginPath();
+          nnCtx.arc(xs[l], getY(layers[l].length, i), 4.5, 0, Math.PI * 2);
+          nnCtx.fill();
+        }
+      }
+    }
+
+    function drawFitness() {
+      fitCtx.clearRect(0, 0, 225, 85);
+      if (fitnessHistory.length < 2) return;
+      const minF = Math.min(...fitnessHistory);
+      const maxF = Math.max(...fitnessHistory, minF + 100);
+      fitCtx.strokeStyle = '#3fb950';
+      fitCtx.lineWidth = 1.8;
+      fitCtx.beginPath();
+      fitnessHistory.forEach((f, i) => {
+        const x = (i / (fitnessHistory.length - 1)) * 215 + 5;
+        const y = 78 - ((f - minF) / (maxF - minF)) * 68;
+        if (i === 0) fitCtx.moveTo(x, y);
+        else fitCtx.lineTo(x, y);
+      });
+      fitCtx.stroke();
+    }
+
+    function updateHUD() {
+      if (!rocket) return;
+      const alt = Math.max(0, groundY - ROCKET_HALF_H - rocket.y);
+      document.getElementById('uiAttempt').textContent = attempt;
+      document.getElementById('uiLandings').textContent = landings;
+      document.getElementById('uiAlt').textContent = alt.toFixed(0) + ' m';
+      document.getElementById('uiVy').textContent = rocket.vy.toFixed(1) + ' m/s';
+      document.getElementById('uiVx').textContent = rocket.vx.toFixed(1) + ' m/s';
+      document.getElementById('uiAng').textContent = (rocket.angle * 57.3).toFixed(1) + '°';
+      document.getElementById('uiFuel').textContent = rocket.fuel.toFixed(0) + '%';
+      document.getElementById('uiBest').textContent = bestFitness > -Infinity ? bestFitness.toFixed(0) : '-';
+      document.getElementById('uiLR').textContent = learningRate.toFixed(2);
+    }
+
+    function setSpeed(s) {
+      simSpeed = s;
+      [1, 5, 10].forEach(v => document.getElementById('sp' + v).classList.toggle('active', v === s));
+    }
+
+    function nextAttemptNow() {
+      pauseTimer = 0;
+      explosions = [];
+      shockwaves = [];
+      completeAttemptAndLearn();
+    }
+
+    function resetAI() {
+      bestFitness = -Infinity;
+      bestBrain = null;
+      lastDelta = null;
+      currentDelta = null;
+      stagnationCount = 0;
+      learningRate = 0.22;
+      fitnessHistory = [];
+      attempt = 1;
+      landings = 0;
+      document.getElementById('logBox').innerHTML = '';
+      spawnRocket(createRandomBrain());
+    }
+
+    function loop() {
+      for (let i = 0; i < simSpeed; i++) {
+        if (pauseTimer > 0) {
+          pauseTimer--;
+          if (pauseTimer === 0) completeAttemptAndLearn();
+        } else if (rocket) {
+          stepRocket(rocket, 0.03);
+        }
+      }
+      drawScene();
+      drawNN();
+      drawFitness();
+      updateHUD();
+      requestAnimationFrame(loop);
+    }
+
+    spawnRocket(createRandomBrain());
+    loop();
+  </script>
+</body>
+</html>
