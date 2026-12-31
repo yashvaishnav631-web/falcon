@@ -1,0 +1,1235 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Falcon 9 Autonomous Landing Neuroevolution Lab</title>
+  <style>
+    :root {
+      --bg: #070b14;
+      --panel: #0f172a;
+      --panel-alt: #0b1120;
+      --border: #1e293b;
+      --text: #e2e8f0;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --good: #22c55e;
+      --warn: #f59e0b;
+      --bad: #ef4444;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+    }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      height: 100vh;
+      width: 100vw;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .topbar {
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+      padding: 10px 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 10px;
+      z-index: 10;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 700;
+      font-size: 14px;
+      letter-spacing: 0.4px;
+      color: #f8fafc;
+    }
+
+    .dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: var(--good);
+      box-shadow: 0 0 10px var(--good);
+      animation: pulse 1.8s infinite;
+    }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.35; }
+    }
+
+    .metrics {
+      display: flex;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+
+    .m {
+      display: flex;
+      flex-direction: column;
+    }
+
+    .m .k {
+      font-size: 9.5px;
+      text-transform: uppercase;
+      letter-spacing: 0.6px;
+      color: var(--muted);
+    }
+
+    .m .v {
+      font-size: 14px;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .v.accent { color: var(--accent); }
+    .v.good { color: var(--good); }
+    .v.bad { color: var(--bad); }
+
+    .controls {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+
+    .btn {
+      background: #1e293b;
+      color: var(--text);
+      border: 1px solid #334155;
+      border-radius: 6px;
+      padding: 6px 10px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .btn:hover { background: #334155; }
+    .btn.active {
+      background: rgba(56, 189, 248, 0.2);
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+
+    .btn.danger {
+      color: #fca5a5;
+      border-color: rgba(239, 68, 68, 0.4);
+      background: rgba(239, 68, 68, 0.12);
+    }
+
+    .workspace {
+      flex: 1;
+      display: flex;
+      min-height: 0;
+      width: 100%;
+    }
+
+    .canvas-wrap {
+      flex: 1;
+      position: relative;
+      min-width: 0;
+      background: linear-gradient(180deg, #020617 0%, #061024 55%, #0b1a30 100%);
+      overflow: hidden;
+    }
+
+    #simCanvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    .telemetry-overlay {
+      position: absolute;
+      left: 14px;
+      top: 14px;
+      background: rgba(15, 23, 42, 0.78);
+      border: 1px solid rgba(56, 189, 248, 0.25);
+      border-radius: 10px;
+      padding: 10px 12px;
+      backdrop-filter: blur(6px);
+      font-family: 'SFMono-Regular', Consolas, monospace;
+      font-size: 12px;
+      line-height: 1.55;
+      pointer-events: none;
+      min-width: 175px;
+    }
+
+    .t-row {
+      display: flex;
+      justify-content: space-between;
+      gap: 14px;
+    }
+
+    .t-k { color: var(--muted); }
+    .t-v { font-weight: 700; color: #f8fafc; }
+
+    .badge-legs {
+      margin-top: 6px;
+      text-align: center;
+      font-size: 10px;
+      font-weight: 700;
+      padding: 2px 6px;
+      border-radius: 4px;
+      background: rgba(56, 189, 248, 0.15);
+      color: var(--accent);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+    }
+
+    .sidebar {
+      width: 320px;
+      background: var(--panel);
+      border-left: 1px solid var(--border);
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      overflow-y: auto;
+      flex-shrink: 0;
+    }
+
+    .card {
+      background: var(--panel-alt);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px;
+    }
+
+    .card-title {
+      font-size: 10.5px;
+      text-transform: uppercase;
+      letter-spacing: 0.7px;
+      color: var(--muted);
+      font-weight: 700;
+      margin-bottom: 8px;
+      display: flex;
+      justify-content: space-between;
+    }
+
+    #nnCanvas, #chartCanvas {
+      width: 100%;
+      display: block;
+      border-radius: 6px;
+      background: #060a12;
+      border: 1px solid #1e293b;
+    }
+
+    #nnCanvas { height: 145px; }
+    #chartCanvas { height: 105px; }
+
+    .slider-row {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      font-size: 11.5px;
+      color: var(--muted);
+    }
+
+    .slider-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .slider-item input {
+      flex: 1;
+      accent-color: var(--accent);
+      cursor: pointer;
+    }
+
+    .log-list {
+      max-height: 185px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .log-item {
+      font-size: 11px;
+      line-height: 1.4;
+      padding: 6px 8px;
+      border-radius: 6px;
+      background: rgba(30, 41, 59, 0.55);
+      border-left: 3px solid var(--accent);
+      color: #cbd5e1;
+    }
+
+    .log-item.success {
+      border-left-color: var(--good);
+      background: rgba(34, 197, 94, 0.12);
+    }
+
+    .log-item.crash {
+      border-left-color: var(--bad);
+      background: rgba(239, 68, 68, 0.1);
+    }
+
+    @media (max-width: 860px) {
+      body { height: auto; min-height: 100vh; overflow-y: auto; }
+      .workspace { flex-direction: column; }
+      .canvas-wrap { height: 56vh; min-height: 360px; }
+      .sidebar { width: 100%; border-left: none; border-top: 1px solid var(--border); }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="dot"></span>
+      <span>SPACEX FALCON 9 • SINGLE-ROCKET AI LANDING</span>
+    </div>
+
+    <div class="metrics">
+      <div class="m"><span class="k">Attempt</span><span class="v accent" id="uiGen">1</span></div>
+      <div class="m"><span class="k">Status</span><span class="v" id="uiAlive">FLYING</span></div>
+      <div class="m"><span class="k">Best Score</span><span class="v good" id="uiBest">0</span></div>
+      <div class="m"><span class="k">Landings</span><span class="v good" id="uiLandings">0</span></div>
+      <div class="m"><span class="k">Mutation</span><span class="v" id="uiMut">0.28</span></div>
+    </div>
+
+    <div class="controls">
+      <button class="btn" id="pauseBtn">Pause</button>
+      <button class="btn active" data-speed="1">1x</button>
+      <button class="btn" data-speed="2">2x</button>
+      <button class="btn" data-speed="5">5x</button>
+      <button class="btn" data-speed="10">10x</button>
+      <button class="btn" id="nextGenBtn">Next Attempt</button>
+      <button class="btn danger" id="resetBtn">Reset AI</button>
+    </div>
+  </header>
+
+  <div class="workspace">
+    <div class="canvas-wrap" id="canvasWrap">
+      <canvas id="simCanvas"></canvas>
+      <div class="telemetry-overlay">
+        <div class="t-row"><span class="t-k">ALT</span><span class="t-v" id="tAlt">0 m</span></div>
+        <div class="t-row"><span class="t-k">FUEL</span><span class="t-v" id="tFuel">100%</span></div>
+        <div class="t-row"><span class="t-k">VERT V</span><span class="t-v" id="tVy">0.0 m/s</span></div>
+        <div class="t-row"><span class="t-k">HORZ V</span><span class="t-v" id="tVx">0.0 m/s</span></div>
+        <div class="t-row"><span class="t-k">ANGLE</span><span class="t-v" id="tAng">0.0°</span></div>
+        <div class="t-row"><span class="t-k">THRUST</span><span class="t-v" id="tThr">0%</span></div>
+        <div class="badge-legs" id="uiLegs">LEGS STW</div>
+      </div>
+    </div>
+
+    <aside class="sidebar">
+      <div class="card">
+        <div class="card-title"><span>Live Neural Network (7 → 8 → 3)</span><span style="color:var(--accent);">ACTIVE</span></div>
+        <canvas id="nnCanvas"></canvas>
+      </div>
+
+      <div class="card">
+        <div class="card-title"><span>Learning Progress</span><span style="color:var(--good);">SCORE</span></div>
+        <canvas id="chartCanvas"></canvas>
+      </div>
+
+      <div class="card">
+        <div class="card-title"><span>Environment</span></div>
+        <div class="slider-row">
+          <div class="slider-item">
+            <span>Wind</span>
+            <input type="range" id="windSlider" min="0" max="2.5" step="0.1" value="0.4" />
+            <span id="windVal">0.4 m/s²</span>
+          </div>
+          <div class="slider-item">
+            <span>Landing Pad</span>
+            <input type="range" id="padSlider" min="-140" max="140" step="10" value="0" />
+            <span id="padVal">Center</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="card" style="flex:1;display:flex;flex-direction:column;">
+        <div class="card-title"><span>Mistake & Learning Log</span></div>
+        <div class="log-list" id="logList"></div>
+      </div>
+    </aside>
+  </div>
+
+<script>
+(() => {
+  // === Canvas References ===
+  const canvas = document.getElementById('simCanvas');
+  const ctx = canvas.getContext('2d');
+  const nnCanvas = document.getElementById('nnCanvas');
+  const nCtx = nnCanvas.getContext('2d');
+  const chartCanvas = document.getElementById('chartCanvas');
+  const cCtx = chartCanvas.getContext('2d');
+  const wrap = document.getElementById('canvasWrap');
+
+  let W = 800, H = 600;
+  function resize() {
+    const r = wrap.getBoundingClientRect();
+    W = canvas.width = Math.max(320, Math.floor(r.width));
+    H = canvas.height = Math.max(320, Math.floor(r.height));
+
+    const nr = nnCanvas.getBoundingClientRect();
+    nnCanvas.width = Math.max(200, Math.floor(nr.width));
+    nnCanvas.height = Math.max(120, Math.floor(nr.height));
+
+    const cr = chartCanvas.getBoundingClientRect();
+    chartCanvas.width = Math.max(200, Math.floor(cr.width));
+    chartCanvas.height = Math.max(90, Math.floor(cr.height));
+    drawChart();
+  }
+  window.addEventListener('resize', resize);
+
+  // === Simulation Constants & State ===
+  const GRAVITY = 9.81;
+  const MAX_THRUST = 24.5;
+  const PIXELS_PER_M = 1.65;
+
+  let attempt = 1;
+  let totalLandings = 0;
+  let bestEverScore = -Infinity;
+  let bestBrain = null;
+  let mutationRate = 0.28;
+  let stagnation = 0;
+  let simSpeed = 1;
+  let paused = false;
+  let windStrength = 0.4;
+  let padOffsetX = 0;
+  let currentWind = 0;
+
+  let activeRocket = null;
+  let nextLaunchTimer = 0;
+  let particles = [];
+  let shockwaves = [];
+  let screenShake = 0;
+  let clouds = [];
+  let stars = [];
+  let history = [];
+  let logs = [];
+  let frameTime = 0;
+
+  // === Helpers ===
+  function randn() {
+    let u = 0, v = 0;
+    while (u === 0) u = Math.random();
+    while (v === 0) v = Math.random();
+    return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
+  }
+
+  function addLog(text, kind = 'normal') {
+    logs.unshift({ text, kind });
+    if (logs.length > 25) logs.pop();
+    const el = document.getElementById('logList');
+    el.innerHTML = logs.map(l => `<div class="log-item ${l.kind}">${l.text}</div>`).join('');
+  }
+  function initClouds() {
+    clouds = Array.from({ length: 7 }, () => ({
+      x: Math.random(),
+      y: 0.14 + Math.random() * 0.34,
+      scale: 0.8 + Math.random() * 1.1,
+      speed: 0.002 + Math.random() * 0.004,
+      alpha: 0.12 + Math.random() * 0.12
+    }));
+    stars = Array.from({ length: 95 }, () => ({
+      x: Math.random(),
+      y: Math.random() * 0.72,
+      r: Math.random() * 1.3 + 0.3,
+      p: Math.random() * Math.PI * 2
+    }));
+  }
+
+  function getPad() {
+    return { x: padOffsetX, y: 0, halfW: 36 };
+  }
+
+  function worldToScreen(wx, wy) {
+    const seaY = H - 58;
+    return {
+      x: W * 0.5 + wx * PIXELS_PER_M,
+      y: seaY - wy * PIXELS_PER_M
+    };
+  }
+
+  // === Neural Network (7 -> 8 -> 3) ===
+  class Brain {
+    constructor() {
+      this.inN = 7; this.hidN = 8; this.outN = 3;
+      this.w1 = Array.from({ length: this.hidN }, () => Array.from({ length: this.inN }, () => randn() * 0.8));
+      this.b1 = Array.from({ length: this.hidN }, () => randn() * 0.25);
+      this.w2 = Array.from({ length: this.outN }, () => Array.from({ length: this.hidN }, () => randn() * 0.8));
+      this.b2 = Array.from({ length: this.outN }, () => randn() * 0.25);
+      this.lastIn = new Array(this.inN).fill(0);
+      this.lastHid = new Array(this.hidN).fill(0);
+      this.lastOut = new Array(this.outN).fill(0);
+    }
+
+    clone() {
+      const b = new Brain();
+      b.w1 = this.w1.map(r => r.slice());
+      b.b1 = this.b1.slice();
+      b.w2 = this.w2.map(r => r.slice());
+      b.b2 = this.b2.slice();
+      return b;
+    }
+
+    mutate(rate) {
+      const m = v => Math.random() < rate ? v + randn() * 0.42 : v;
+      for (let i = 0; i < this.hidN; i++) {
+        for (let j = 0; j < this.inN; j++) this.w1[i][j] = Math.max(-4, Math.min(4, m(this.w1[i][j])));
+        this.b1[i] = Math.max(-3, Math.min(3, m(this.b1[i])));
+      }
+      for (let i = 0; i < this.outN; i++) {
+        for (let j = 0; j < this.hidN; j++) this.w2[i][j] = Math.max(-4, Math.min(4, m(this.w2[i][j])));
+        this.b2[i] = Math.max(-3, Math.min(3, m(this.b2[i])));
+      }
+    }
+
+    forward(inputs) {
+      this.lastIn = inputs;
+      const h = new Array(this.hidN);
+      for (let i = 0; i < this.hidN; i++) {
+        let s = this.b1[i];
+        for (let j = 0; j < this.inN; j++) s += this.w1[i][j] * inputs[j];
+        h[i] = Math.tanh(s);
+      }
+      this.lastHid = h;
+      const o = new Array(this.outN);
+      for (let i = 0; i < this.outN; i++) {
+        let s = this.b2[i];
+        for (let j = 0; j < this.hidN; j++) s += this.w2[i][j] * h[j];
+        o[i] = Math.tanh(s);
+      }
+      this.lastOut = o;
+      return o;
+    }
+  }
+
+  // === Rocket Factory & Physics ===
+  function createRocket(brain = null) {
+    return {
+      x: (Math.random() - 0.5) * 90 + padOffsetX * 0.3,
+      y: 250 + Math.random() * 25,
+      vx: (Math.random() - 0.5) * 14,
+      vy: -22 - Math.random() * 10,
+      angle: (Math.random() - 0.5) * 0.45,
+      angVel: (Math.random() - 0.5) * 0.2,
+      fuel: 100,
+      throttle: 0,
+      gimbal: 0,
+      rcs: 0,
+      legsDeploy: 0,
+      alive: true,
+      landed: false,
+      crashed: false,
+      failReason: '',
+      fitness: 0,
+      age: 0,
+      trail: [],
+      brain: brain || new Brain()
+    };
+  }
+
+  function launchNextRocket(brain = null) {
+    activeRocket = createRocket(brain);
+    nextLaunchTimer = 0;
+    screenShake = 0;
+    currentWind = (Math.random() - 0.5) * 2 * windStrength;
+  }
+
+  function scoreRocket(r, pad, landed) {
+    const dx = Math.abs(r.x - pad.x);
+    const speed = Math.hypot(r.vx, r.vy);
+    const angErr = Math.abs(r.angle);
+
+    let score = 500 - dx * 2.2 - speed * 5.0 - angErr * 160;
+    if (landed) {
+      score += 650 + r.fuel * 3.0;
+    } else if (r.y <= 0) {
+      score += Math.max(0, 120 - dx);
+    }
+    return Math.round(Math.max(10, score));
+  }
+
+  function spawnExhaust(r) {
+    if (r.throttle < 0.08 || particles.length > 320) return;
+    const sp = worldToScreen(r.x, r.y);
+    const dirX = Math.sin(r.angle + r.gimbal * 0.35);
+    const dirY = Math.cos(r.angle + r.gimbal * 0.35);
+    particles.push({
+      x: sp.x - dirX * 28,
+      y: sp.y + dirY * 28,
+      vx: -dirX * (2 + r.throttle * 4) + (Math.random() - 0.5) * 1.2,
+      vy: dirY * (2 + r.throttle * 4) + (Math.random() - 0.5) * 1.2,
+      life: 1,
+      size: 3 + r.throttle * 4,
+      color: Math.random() < 0.5 ? '#fb923c' : '#fde047'
+    });
+  }
+
+  function stepRocket(r, dt) {
+    if (!r.alive) return;
+    r.age += dt;
+    const pad = getPad();
+
+    // Normalized inputs for the 7 -> 8 -> 3 neural network
+    const inputs = [
+      (pad.x - r.x) / 140,
+      Math.max(-1, Math.min(1, r.y / 260)),
+      r.vx / 25,
+      r.vy / 35,
+      r.angle / 1.2,
+      r.angVel / 2.0,
+      r.fuel / 100
+    ];
+
+    const out = r.brain.forward(inputs);
+    r.throttle = r.fuel > 0 ? Math.max(0, Math.min(1, (out[0] + 1) * 0.5)) : 0;
+    r.gimbal = out[1] * 0.45;
+    r.rcs = out[2] * 1.4;
+
+    if (r.throttle > 0.05 && r.fuel > 0) {
+      r.fuel = Math.max(0, r.fuel - r.throttle * 11.5 * dt);
+      const thrustAcc = r.throttle * MAX_THRUST;
+      const thrustAngle = r.angle + r.gimbal;
+      r.vx += Math.sin(thrustAngle) * thrustAcc * dt;
+      r.vy += Math.cos(thrustAngle) * thrustAcc * dt;
+      r.angVel += r.gimbal * 1.8 * dt;
+    }
+
+    // Cold-gas RCS attitude control, gravity, and wind
+    r.angVel += r.rcs * 2.2 * dt;
+    r.angVel *= 0.96;
+    r.angle += r.angVel * dt;
+
+    r.vx += currentWind * dt;
+    r.vy -= GRAVITY * dt;
+
+    r.x += r.vx * dt;
+    r.y += r.vy * dt;
+
+    // Deploy landing legs below 120m
+    if (r.y < 120) r.legsDeploy = Math.min(1, r.legsDeploy + dt * 2.4);
+    else r.legsDeploy = Math.max(0, r.legsDeploy - dt * 1.5);
+
+    // Check ground touchdown or crash (always resolves on ground)
+    if (r.y <= 0) {
+      r.y = 0;
+      r.alive = false;
+      const dx = Math.abs(r.x - pad.x);
+      const speed = Math.hypot(r.vx, r.vy);
+      const onPad = dx <= pad.halfW;
+      const soft = Math.abs(r.vy) <= 9.5 && Math.abs(r.vx) <= 6.5;
+      const upright = Math.abs(r.angle) <= 0.28;
+
+      if (onPad && soft && upright) {
+        r.landed = true;
+        r.vx = 0; r.vy = 0; r.angVel = 0;
+        r.angle = 0;
+        totalLandings++;
+        r.fitness = scoreRocket(r, pad, true);
+      } else {
+        r.crashed = true;
+        if (!onPad) r.failReason = `missed pad by ${Math.round(dx)}m`;
+        else if (!soft) r.failReason = `hard impact (${speed.toFixed(1)} m/s)`;
+        else r.failReason = `tilted (${(r.angle * 57.3).toFixed(0)}°)`;
+        r.fitness = scoreRocket(r, pad, false);
+        spawnExplosion(r.x);
+      }
+    } else if (Math.abs(r.x) > 220 || r.y > 390 || r.age > 28) {
+      // Instead of vanishing in the sky, drop rocket down to crash on the ground
+      r.x = Math.max(-210, Math.min(210, r.x));
+      r.fuel = 0;
+      r.throttle = 0;
+      r.vx *= 0.25;
+      if (r.vy > -18) r.vy = -24;
+    }
+  }
+
+  function spawnExplosion(wx) {
+    const sp = worldToScreen(wx, 0);
+    screenShake = 14;
+    shockwaves.push({ x: sp.x, y: sp.y - 6, r: 8, maxR: 92, life: 1 });
+
+    // Bright white-yellow core fireball
+    for (let i = 0; i < 36; i++) {
+      const ang = -Math.PI * Math.random();
+      const spd = 1.5 + Math.random() * 6.5;
+      particles.push({
+        x: sp.x + (Math.random() - 0.5) * 14,
+        y: sp.y - 4,
+        vx: Math.cos(ang) * spd,
+        vy: Math.sin(ang) * spd - 1.2,
+        life: 0.75 + Math.random() * 0.4,
+        size: 6 + Math.random() * 9,
+        color: i < 12 ? '#fef08a' : (i < 24 ? '#fb923c' : '#ef4444'),
+        type: 'fire'
+      });
+    }
+    // Thick rising dark smoke
+    for (let i = 0; i < 24; i++) {
+      particles.push({
+        x: sp.x + (Math.random() - 0.5) * 24,
+        y: sp.y - 8,
+        vx: (Math.random() - 0.5) * 3.0,
+        vy: -1.2 - Math.random() * 3.6,
+        life: 1.15 + Math.random() * 0.55,
+        size: 10 + Math.random() * 14,
+        color: Math.random() < 0.5 ? '#1e293b' : '#475569',
+        type: 'smoke'
+      });
+    }
+    // Flying glowing debris sparks
+    for (let i = 0; i < 18; i++) {
+      particles.push({
+        x: sp.x,
+        y: sp.y - 5,
+        vx: (Math.random() - 0.5) * 11,
+        vy: -3 - Math.random() * 8,
+        life: 0.8 + Math.random() * 0.45,
+        size: 2.5 + Math.random() * 3,
+        color: '#fde047',
+        type: 'spark'
+      });
+    }
+  }
+
+  function completeAttemptAndLearn() {
+    const r = activeRocket;
+    if (r.alive) {
+      r.alive = false;
+      r.crashed = true;
+      r.failReason = 'manual skip';
+      r.fitness = scoreRocket(r, getPad(), false);
+    }
+
+    const improved = r.fitness > bestEverScore;
+    if (improved || !bestBrain) {
+      bestEverScore = r.fitness;
+      bestBrain = r.brain.clone();
+      stagnation = 0;
+      mutationRate = Math.max(0.10, mutationRate * 0.92);
+    } else {
+      stagnation++;
+      if (stagnation >= 3) {
+        mutationRate = Math.min(0.55, mutationRate + 0.06);
+        stagnation = 0;
+      }
+    }
+
+    history.push({ best: bestEverScore, avg: r.fitness });
+    if (history.length > 40) history.shift();
+
+    if (r.landed) {
+      addLog(`<b>Attempt #${attempt}:</b> SUCCESSFUL TOUCHDOWN! Score ${r.fitness} (vy=${r.vy.toFixed(1)} m/s, fuel=${Math.round(r.fuel)}%). Saving brain weights.`, 'success');
+    } else if (improved) {
+      addLog(`<b>Attempt #${attempt}:</b> New best score ${r.fitness}! Mistake: ${r.failReason || 'missed pad'}. Keeping improved weights.`, 'normal');
+    } else {
+      addLog(`<b>Attempt #${attempt}:</b> Score ${r.fitness}. Mistake: ${r.failReason || 'missed pad'}. Mutating from best brain.`, 'crash');
+    }
+
+    const nextBrain = bestBrain.clone();
+    nextBrain.mutate(mutationRate);
+
+    attempt++;
+    launchNextRocket(nextBrain);
+    drawChart();
+  }
+
+  // === Rendering ===
+  function drawFalcon9(r) {
+    const sp = worldToScreen(r.x, r.y);
+    const groundY = H - 58;
+    const altRatio = Math.max(0, Math.min(1, r.y / 280));
+
+    // Dynamic 3D ground shadow directly beneath the rocket
+    const shadowScale = 1.25 - altRatio * 0.8;
+    const shadowAlpha = Math.max(0.08, 0.42 * (1 - altRatio));
+    ctx.save();
+    ctx.translate(sp.x, groundY + 4);
+    ctx.fillStyle = `rgba(15, 23, 42, ${shadowAlpha})`;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 26 * shadowScale, 6 * shadowScale, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    ctx.save();
+    ctx.translate(sp.x, sp.y - 26);
+    ctx.rotate(r.angle);
+
+    // Legs (with 3D dark metallic depth)
+    const legAngle = 0.25 + r.legsDeploy * 1.15;
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 3.2;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(-4.5, 18);
+    ctx.lineTo(-4.5 - Math.sin(legAngle) * 15, 18 + Math.cos(legAngle) * 15);
+    ctx.moveTo(4.5, 18);
+    ctx.lineTo(4.5 + Math.sin(legAngle) * 15, 18 + Math.cos(legAngle) * 15);
+    ctx.stroke();
+
+    // Inner leg struts
+    ctx.strokeStyle = '#475569';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.moveTo(-4, 10);
+    ctx.lineTo(-4 - Math.sin(legAngle) * 9, 18 + Math.cos(legAngle) * 9);
+    ctx.moveTo(4, 10);
+    ctx.lineTo(4 + Math.sin(legAngle) * 9, 18 + Math.cos(legAngle) * 9);
+    ctx.stroke();
+
+    // 3D cylindrical booster body shading
+    const grad = ctx.createLinearGradient(-6, 0, 6, 0);
+    grad.addColorStop(0, '#64748b');
+    grad.addColorStop(0.28, '#e2e8f0');
+    grad.addColorStop(0.55, '#ffffff');
+    grad.addColorStop(0.82, '#cbd5e1');
+    grad.addColorStop(1, '#475569');
+    ctx.fillStyle = grad;
+    ctx.fillRect(-5.5, -26, 11, 46);
+
+    // Subtle vertical SpaceX-style stripe
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.2)';
+    ctx.fillRect(-1.2, -16, 2.4, 24);
+
+    // Black interstage (3D cylinder)
+    const iGrad = ctx.createLinearGradient(-6, 0, 6, 0);
+    iGrad.addColorStop(0, '#020617');
+    iGrad.addColorStop(0.45, '#334155');
+    iGrad.addColorStop(1, '#020617');
+    ctx.fillStyle = iGrad;
+    ctx.fillRect(-5.5, -30, 11, 10);
+
+    // Grid fins
+    ctx.fillStyle = '#1e293b';
+    ctx.fillRect(-9.5, -23, 4, 4.5);
+    ctx.fillRect(5.5, -23, 4, 4.5);
+
+    // Engine bell & realistic plume with shock diamonds
+    ctx.fillStyle = '#1e293b';
+    ctx.fillRect(-4, 20, 8, 5);
+    if (r.throttle > 0.08 && r.alive) {
+      const len = 14 + r.throttle * 34;
+      const pGrad = ctx.createLinearGradient(0, 25, 0, 25 + len);
+      pGrad.addColorStop(0, '#ffffff');
+      pGrad.addColorStop(0.25, '#fef08a');
+      pGrad.addColorStop(0.65, '#f97316');
+      pGrad.addColorStop(1, 'rgba(249,115,22,0)');
+      ctx.fillStyle = pGrad;
+      ctx.beginPath();
+      ctx.moveTo(-4, 25);
+      ctx.lineTo(0, 25 + len);
+      ctx.lineTo(4, 25);
+      ctx.closePath();
+      ctx.fill();
+
+      // Subtle core glow
+      ctx.fillStyle = 'rgba(255,255,255,0.85)';
+      ctx.beginPath();
+      ctx.moveTo(-1.8, 25);
+      ctx.lineTo(0, 25 + len * 0.45);
+      ctx.lineTo(1.8, 25);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    ctx.restore();
+  }
+
+  function drawScene() {
+    ctx.clearRect(0, 0, W, H);
+    ctx.save();
+    if (screenShake > 0.2) {
+      const sx = (Math.random() - 0.5) * screenShake;
+      const sy = (Math.random() - 0.5) * screenShake;
+      ctx.translate(sx, sy);
+      screenShake *= 0.88;
+    } else {
+      screenShake = 0;
+    }
+
+    const groundY = H - 58;
+
+    // Historic 2015 Night Sky (Cape Canaveral LZ-1, Florida)
+    const skyGrad = ctx.createLinearGradient(0, 0, 0, groundY);
+    skyGrad.addColorStop(0, '#0284c7');
+    skyGrad.addColorStop(0.48, '#38bdf8');
+    skyGrad.addColorStop(0.84, '#bae6fd');
+    skyGrad.addColorStop(1, '#e0f2fe');
+    ctx.fillStyle = skyGrad;
+    ctx.fillRect(0, 0, W, groundY);
+
+    // Bright daylight Sun & warm atmospheric halo
+    const sunX = W * 0.82;
+    const sunY = H * 0.16;
+    const sunGlow = ctx.createRadialGradient(sunX, sunY, 8, sunX, sunY, 130);
+    sunGlow.addColorStop(0, 'rgba(255, 255, 255, 0.98)');
+    sunGlow.addColorStop(0.22, 'rgba(254, 240, 138, 0.78)');
+    sunGlow.addColorStop(0.55, 'rgba(253, 224, 71, 0.22)');
+    sunGlow.addColorStop(1, 'rgba(253, 224, 71, 0)');
+    ctx.fillStyle = sunGlow;
+    ctx.beginPath();
+    ctx.arc(sunX, sunY, 130, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Fluffy sunlit clouds
+    for (const c of clouds) {
+      c.x += c.speed * 0.016 * (0.4 + Math.abs(currentWind));
+      if (c.x > 1.2) c.x = -0.2;
+      const cx = c.x * W;
+      const cy = c.y * groundY;
+      const s = c.scale;
+
+      ctx.save();
+      ctx.globalAlpha = Math.min(0.9, c.alpha * 3.8);
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(cx, cy, 24 * s, 0, Math.PI * 2);
+      ctx.arc(cx + 22 * s, cy - 8 * s, 28 * s, 0, Math.PI * 2);
+      ctx.arc(cx + 50 * s, cy, 22 * s, 0, Math.PI * 2);
+      ctx.arc(cx + 26 * s, cy + 8 * s, 20 * s, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // Distant sunlit Atlantic Ocean & Cape Canaveral coastline silhouette
+    ctx.fillStyle = '#0ea5e9';
+    ctx.fillRect(0, groundY - 22, W, 24);
+    ctx.fillStyle = '#4d7c0f';
+    ctx.beginPath();
+    ctx.moveTo(0, groundY);
+    for (let x = 0; x <= W; x += 32) {
+      const h = 8 + Math.sin(x * 0.01 + 2.1) * 6 + Math.cos(x * 0.025) * 3;
+      ctx.lineTo(x, groundY - h);
+    }
+    ctx.lineTo(W, groundY);
+    ctx.closePath();
+    ctx.fill();
+
+    // Sunlit coastal scrub / Florida ground (3D perspective)
+    const groundGrad = ctx.createLinearGradient(0, groundY, 0, H);
+    groundGrad.addColorStop(0, '#65a30d');
+    groundGrad.addColorStop(0.35, '#4d7c0f');
+    groundGrad.addColorStop(1, '#365314');
+    ctx.fillStyle = groundGrad;
+    ctx.fillRect(0, groundY, W, H - groundY);
+
+    // Subtle 3D perspective ground grid lines converging toward horizon
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
+    ctx.lineWidth = 1;
+    const vanishX = W * 0.5;
+    for (let i = -8; i <= 8; i++) {
+      ctx.beginPath();
+      ctx.moveTo(vanishX + i * 45, groundY);
+      ctx.lineTo(vanishX + i * 150, H);
+      ctx.stroke();
+    }
+    for (let r = 1; r <= 4; r++) {
+      const y = groundY + Math.pow(r / 4, 1.55) * (H - groundY);
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      ctx.lineTo(W, y);
+      ctx.stroke();
+    }
+
+    // 3D Concrete Landing Zone (LZ-1) with Stadium Floodlights
+    const pad = getPad();
+    const pLeft = worldToScreen(pad.x - pad.halfW, 0).x;
+    const pRight = worldToScreen(pad.x + pad.halfW, 0).x;
+    const pCenter = (pLeft + pRight) / 2;
+    const pw = pRight - pLeft;
+
+    // Daylight perimeter light poles (without night beams)
+    const drawPole = (lx, ly) => {
+      ctx.strokeStyle = '#475569';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.moveTo(lx, groundY - 1);
+      ctx.lineTo(lx, ly);
+      ctx.stroke();
+
+      ctx.fillStyle = '#cbd5e1';
+      ctx.beginPath();
+      ctx.arc(lx, ly, 3.0, 0, Math.PI * 2);
+      ctx.fill();
+    };
+    drawPole(pLeft - 38, groundY - 46);
+    drawPole(pRight + 38, groundY - 46);
+
+    // Outer gravel apron
+    ctx.fillStyle = '#a8a29e';
+    ctx.beginPath();
+    ctx.moveTo(pLeft - 18, groundY - 2);
+    ctx.lineTo(pRight + 18, groundY - 2);
+    ctx.lineTo(pRight + 36, groundY + 19);
+    ctx.lineTo(pLeft - 36, groundY + 19);
+    ctx.closePath();
+    ctx.fill();
+
+    // 3D floodlit concrete pad slab
+    const slabGrad = ctx.createLinearGradient(0, groundY - 4, 0, groundY + 14);
+    slabGrad.addColorStop(0, '#94a3b8');
+    slabGrad.addColorStop(0.5, '#cbd5e1');
+    slabGrad.addColorStop(1, '#64748b');
+    ctx.fillStyle = slabGrad;
+    ctx.beginPath();
+    ctx.moveTo(pLeft, groundY - 4);
+    ctx.lineTo(pRight, groundY - 4);
+    ctx.lineTo(pRight + 16, groundY + 14);
+    ctx.lineTo(pLeft - 16, groundY + 14);
+    ctx.closePath();
+    ctx.fill();
+
+    // Pad front thickness edge
+    ctx.fillStyle = '#334155';
+    ctx.fillRect(pLeft - 16, groundY + 14, pw + 32, 5);
+
+    // Painted SpaceX Landing Circle & crisp 'X'
+    ctx.strokeStyle = '#f8fafc';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.ellipse(pCenter, groundY + 5, pw * 0.34, 6.5, 0, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.strokeStyle = '#f8fafc';
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.moveTo(pCenter - 12, groundY + 2);
+    ctx.lineTo(pCenter + 12, groundY + 8);
+    ctx.moveTo(pCenter + 12, groundY + 2);
+    ctx.lineTo(pCenter - 12, groundY + 8);
+    ctx.stroke();
+
+    // Blinking red aviation & perimeter beacon lights
+    const blink = 0.45 + 0.55 * Math.sin(frameTime * 4.5);
+    [pLeft - 6, pRight + 6, pLeft - 18, pRight + 18].forEach((lx, i) => {
+      const ly = i < 2 ? groundY - 3 : groundY + 13;
+      ctx.fillStyle = `rgba(239, 68, 68, ${blink})`;
+      ctx.beginPath();
+      ctx.arc(lx, ly, 3.2, 0, Math.PI * 2);
+      ctx.fill();
+    });
+
+    const lead = activeRocket;
+    if (lead) {
+      drawFalcon9(lead);
+    }
+
+    // Shockwave rings
+    for (let i = shockwaves.length - 1; i >= 0; i--) {
+      const sw = shockwaves[i];
+      sw.r += (sw.maxR - sw.r) * 0.16;
+      sw.life -= 0.04;
+      if (sw.life <= 0) {
+        shockwaves.splice(i, 1);
+        continue;
+      }
+      ctx.globalAlpha = sw.life * 0.85;
+      ctx.strokeStyle = '#fef08a';
+      ctx.lineWidth = 3 * sw.life;
+      ctx.beginPath();
+      ctx.ellipse(sw.x, sw.y, sw.r, sw.r * 0.3, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    // Particles (fire, smoke, sparks & exhaust)
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const p = particles[i];
+      p.x += p.vx;
+      p.y += p.vy;
+      if (p.type === 'smoke') {
+        p.vy -= 0.03;
+        p.size += 0.25;
+        p.life -= 0.016;
+      } else if (p.type === 'fire') {
+        p.vy += 0.02;
+        p.life -= 0.03;
+      } else {
+        p.vy += 0.16;
+        p.life -= 0.025;
+      }
+      if (p.life <= 0) {
+        particles.splice(i, 1);
+        continue;
+      }
+      ctx.globalAlpha = Math.max(0, Math.min(1, p.life));
+      ctx.fillStyle = p.color;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, Math.max(1, p.type === 'smoke' ? p.size : p.size * p.life), 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+    ctx.restore();
+
+    return lead;
+  }
+
+  function drawNN(brain) {
+    const nw = nnCanvas.width, nh = nnCanvas.height;
+    nCtx.clearRect(0, 0, nw, nh);
+    const layers = [
+      { x: nw * 0.14, n: brain.inN, vals: brain.lastIn },
+      { x: nw * 0.50, n: brain.hidN, vals: brain.lastHid },
+      { x: nw * 0.86, n: brain.outN, vals: brain.lastOut }
+    ];
+    const gy = (i, n) => 14 + (i / Math.max(1, n - 1)) * (nh - 28);
+
+    for (let i = 0; i < brain.hidN; i++) {
+      for (let j = 0; j < brain.inN; j++) {
+        const w = brain.w1[i][j];
+        nCtx.strokeStyle = w >= 0 ? `rgba(34,197,94,${Math.min(0.75, Math.abs(w) * 0.3)})` : `rgba(239,68,68,${Math.min(0.75, Math.abs(w) * 0.3)})`;
+        nCtx.beginPath();
+        nCtx.moveTo(layers[0].x, gy(j, brain.inN));
+        nCtx.lineTo(layers[1].x, gy(i, brain.hidN));
+        nCtx.stroke();
+      }
+    }
+    for (let i = 0; i < brain.outN; i++) {
+      for (let j = 0; j < brain.hidN; j++) {
+        const w = brain.w2[i][j];
+        nCtx.strokeStyle = w >= 0 ? `rgba(34,197,94,${Math.min(0.85, Math.abs(w) * 0.35)})` : `rgba(239,68,68,${Math.min(0.85, Math.abs(w) * 0.35)})`;
+        nCtx.beginPath();
+        nCtx.moveTo(layers[1].x, gy(j, brain.hidN));
+        nCtx.lineTo(layers[2].x, gy(i, brain.outN));
+        nCtx.stroke();
+      }
+    }
+    layers.forEach(l => {
+      for (let i = 0; i < l.n; i++) {
+        const v = l.vals[i] || 0;
+        nCtx.fillStyle = v >= 0 ? '#22c55e' : '#ef4444';
+        nCtx.beginPath();
+        nCtx.arc(l.x, gy(i, l.n), 5, 0, Math.PI * 2);
+        nCtx.fill();
+      }
+    });
+  }
+
+  function drawChart() {
+    const cw = chartCanvas.width, ch = chartCanvas.height;
+    cCtx.clearRect(0, 0, cw, ch);
+    if (history.length < 2) {
+      cCtx.fillStyle = '#64748b';
+      cCtx.font = '11px monospace';
+      cCtx.textAlign = 'center';
+      cCtx.fillText('Waiting for Attempt #2...', cw / 2, ch / 2 + 4);
+      return;
+    }
+    const maxS = Math.max(200, ...history.map(h => h.best));
+    const plot = (key, col) => {
+      cCtx.strokeStyle = col;
+      cCtx.lineWidth = 2;
+      cCtx.beginPath();
+      history.forEach((h, i) => {
+        const x = 8 + (i / (history.length - 1)) * (cw - 16);
+        const y = ch - 8 - (h[key] / maxS) * (ch - 18);
+        if (i === 0) cCtx.moveTo(x, y);
+        else cCtx.lineTo(x, y);
+      });
+      cCtx.stroke();
+    };
+    plot('avg', '#38bdf8');
+    plot('best', '#22c55e');
+  }
+
+  // === Controls ===
+  document.getElementById('pauseBtn').addEventListener('click', e => {
+    paused = !paused;
+    e.target.textContent = paused ? 'Resume' : 'Pause';
+    e.target.classList.toggle('active', paused);
+  });
+
+  document.querySelectorAll('[data-speed]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      simSpeed = Number(btn.dataset.speed);
+      document.querySelectorAll('[data-speed]').forEach(b => b.classList.toggle('active', b === btn));
+    });
+  });
+
+  document.getElementById('nextGenBtn').addEventListener('click', completeAttemptAndLearn);
+  document.getElementById('resetBtn').addEventListener('click', () => {
+    attempt = 1; totalLandings = 0; bestEverScore = -Infinity;
+    bestBrain = null;
+    mutationRate = 0.28; stagnation = 0; history = []; logs = [];
+    particles = [];
+    shockwaves = [];
+    screenShake = 0;
+    launchNextRocket();
+    addLog('AI reset. Attempt #1 initialized with random neural weights.');
+    drawChart();
+  });
+
+  document.getElementById('windSlider').addEventListener('input', e => {
+    windStrength = Number(e.target.value);
+    document.getElementById('windVal').textContent = `${windStrength.toFixed(1)} m/s²`;
+  });
+
+  document.getElementById('padSlider').addEventListener('input', e => {
+    padOffsetX = Number(e.target.value);
+    document.getElementById('padVal').textContent = padOffsetX === 0 ? 'Center' : `${padOffsetX > 0 ? '+' : ''}${padOffsetX} m`;
+  });
+
+  // === Main Loop ===
+  function loop() {
+    frameTime += 0.016;
+    if (!paused) {
+      for (let s = 0; s < simSpeed; s++) {
+        if (activeRocket && activeRocket.alive) {
+          stepRocket(activeRocket, 0.032);
+          if (!activeRocket.alive) {
+            nextLaunchTimer = 50;
+          }
+        } else if (nextLaunchTimer > 0) {
+          nextLaunchTimer--;
+          if (nextLaunchTimer <= 0) {
+            completeAttemptAndLearn();
+            break;
+          }
+        }
+      }
+    }
+
+    const lead = drawScene();
+    if (lead) {
+      drawNN(lead.brain);
+      document.getElementById('tAlt').textContent = `${Math.max(0, Math.round(lead.y))} m`;
+      document.getElementById('tFuel').textContent = `${Math.round(lead.fuel)}%`;
+      document.getElementById('tVy').textContent = `${lead.vy.toFixed(1)} m/s`;
+      document.getElementById('tVx').textContent = `${lead.vx.toFixed(1)} m/s`;
+      document.getElementById('tAng').textContent = `${(lead.angle * 57.3).toFixed(1)}°`;
+      document.getElementById('tThr').textContent = `${Math.round(lead.throttle * 100)}%`;
+      document.getElementById('uiLegs').textContent = lead.legsDeploy > 0.5 ? 'LEGS DPL' : 'LEGS STW';
+    }
+
+    document.getElementById('uiGen').textContent = attempt;
+    document.getElementById('uiAlive').textContent = activeRocket && activeRocket.alive
+      ? 'FLYING'
+      : (activeRocket && activeRocket.landed ? 'LANDED' : 'CRASHED');
+    document.getElementById('uiBest').textContent = bestEverScore > 0 ? bestEverScore : 0;
+    document.getElementById('uiLandings').textContent = totalLandings;
+    document.getElementById('uiMut').textContent = mutationRate.toFixed(2);
+
+    requestAnimationFrame(loop);
+  }
+
+  window.onload = () => {
+    resize();
+    initClouds();
+    launchNextRocket();
+    addLog('Attempt #1 launched. Single Falcon 9 learning from its mistakes after every crash or landing.');
+    requestAnimationFrame(loop);
+  };
+})();
+</script>
+</body>
+</html>
